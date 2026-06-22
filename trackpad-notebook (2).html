@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Inkpad — Trackpad Notebook</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root{
+    --paper:#FBF6E9;
+    --rule:#D8CDA8;
+    --margin:#C1453D;
+    --walnut:#241F1B;
+    --walnut-2:#322A23;
+    --brass:#B08D57;
+    --brass-light:#D9BD8C;
+  }
+  *{ box-sizing:border-box; }
+  html,body{
+    margin:0; height:100%;
+    background:radial-gradient(ellipse at top, #2a2521 0%, #15120f 70%);
+    font-family:'Inter',sans-serif;
+    overflow:hidden;
+  }
+  .app{
+    height:100%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:18px;
+  }
+  .notebook{
+    display:flex;
+    background:var(--walnut);
+    border-radius:14px;
+    box-shadow:0 30px 60px rgba(0,0,0,0.55), 0 2px 0 rgba(255,255,255,0.03) inset;
+    padding:14px 14px 14px 10px;
+    max-width:780px;
+    width:100%;
+  }
+  .spine{
+    width:22px;
+    flex-shrink:0;
+    margin-right:6px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:space-evenly;
+    background:linear-gradient(180deg, var(--walnut-2), var(--walnut));
+    border-radius:10px 0 0 10px;
+  }
+  .ring{
+    width:9px; height:9px;
+    border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, var(--brass-light), var(--brass) 60%, #6f5630 100%);
+    box-shadow:0 1px 2px rgba(0,0,0,0.6);
+  }
+  .right{
+    flex:1;
+    min-width:0;
+    display:flex;
+    flex-direction:column;
+  }
+  .header{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    padding:2px 6px 10px 4px;
+  }
+  .wordmark{
+    font-family:'Caveat',cursive;
+    font-weight:700;
+    font-size:28px;
+    color:var(--brass-light);
+    letter-spacing:0.5px;
+  }
+  .caption{
+    font-size:11.5px;
+    color:#8d8275;
+    font-weight:500;
+  }
+  .toolbar{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    flex-wrap:wrap;
+    background:var(--walnut-2);
+    border-radius:9px;
+    padding:8px 10px;
+    margin-bottom:10px;
+  }
+  .group{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    padding-right:10px;
+    border-right:1px solid rgba(255,255,255,0.08);
+  }
+  .group:last-child{ border-right:none; padding-right:0; }
+  .swatch{
+    width:20px; height:20px;
+    border-radius:50%;
+    border:2px solid transparent;
+    cursor:pointer;
+    padding:0;
+  }
+  .swatch.active{ border-color:var(--brass-light); transform:scale(1.12); }
+  .sizebtn, .iconbtn{
+    background:#3c332b;
+    border:none;
+    color:#e7ddc9;
+    border-radius:6px;
+    cursor:pointer;
+    font-size:12px;
+    font-weight:600;
+    padding:6px 9px;
+    display:flex;
+    align-items:center;
+    gap:5px;
+    transition:background 0.15s;
+  }
+  .sizebtn.active, .iconbtn.active{ background:var(--brass); color:#241f1b; }
+  .sizebtn:hover, .iconbtn:hover{ background:#4a3f34; }
+  .sizebtn.active:hover, .iconbtn.active:hover{ background:var(--brass); }
+  .dot{ border-radius:50%; background:currentColor; display:inline-block; }
+  .iconbtn svg{ width:14px; height:14px; }
+  .pagewrap{
+    position:relative;
+    width:100%;
+    aspect-ratio: 720 / 934;
+    border-radius:4px;
+    overflow:hidden;
+    box-shadow:0 2px 10px rgba(0,0,0,0.45) inset;
+    cursor:crosshair;
+    touch-action:none;
+  }
+  .pagewrap canvas{
+    position:absolute;
+    inset:0;
+    width:100%;
+    height:100%;
+    touch-action:none;
+  }
+  .pagenav{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:14px;
+    padding:9px 0 2px;
+    color:#a99a82;
+    font-size:12.5px;
+  }
+  .pagenav button{
+    background:none;
+    border:none;
+    color:#d9bd8c;
+    cursor:pointer;
+    font-size:15px;
+    padding:2px 8px;
+    border-radius:5px;
+  }
+  .pagenav button:hover{ background:rgba(255,255,255,0.08); }
+  .pagenav button:disabled{ color:#5c5346; cursor:default; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="notebook">
+    <div class="spine" id="spine"></div>
+    <div class="right">
+      <div class="header">
+        <div class="wordmark">Inkpad</div>
+        <div class="caption">drag with the trackpad like a pen — lift to stop</div>
+      </div>
+
+      <div class="toolbar">
+        <div class="group">
+          <button class="iconbtn active" data-tool="pen" title="Pen">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21l3.2-0.9 11-11-2.3-2.3-11 11z"/><path d="M14.5 6.5l3 3"/></svg>
+          </button>
+          <button class="iconbtn" data-tool="line" title="Line">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="20" x2="20" y2="4"/></svg>
+          </button>
+          <button class="iconbtn" data-tool="rect" title="Rectangle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="6" width="16" height="12" rx="1"/></svg>
+          </button>
+          <button class="iconbtn" data-tool="ellipse" title="Circle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg>
+          </button>
+          <button class="iconbtn" data-tool="eraser" title="Eraser">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14l-7 7H7l-4-4 11-11z"/><path d="M6 18l4 4"/></svg>
+          </button>
+        </div>
+        <div class="group">
+          <button class="swatch active" data-color="#1B2A4A" style="background:#1B2A4A" title="Indigo ink"></button>
+          <button class="swatch" data-color="#9C3A2E" style="background:#9C3A2E" title="Red ink"></button>
+          <button class="swatch" data-color="#2C5F8A" style="background:#2C5F8A" title="Blue ink"></button>
+          <button class="swatch" data-color="#2F6B4F" style="background:#2F6B4F" title="Green ink"></button>
+        </div>
+        <div class="group">
+          <button class="sizebtn active" data-w="1.6"><span class="dot" style="width:4px;height:4px"></span>Fine</button>
+          <button class="sizebtn" data-w="2.8"><span class="dot" style="width:6px;height:6px"></span>Medium</button>
+          <button class="sizebtn" data-w="4.4"><span class="dot" style="width:8px;height:8px"></span>Bold</button>
+        </div>
+        <div class="group">
+          <button class="iconbtn" id="undoBtn" title="Undo last stroke">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M3 13a9 9 0 1 0 3-7"/></svg>
+            Undo
+          </button>
+          <button class="iconbtn" id="clearBtn" title="Clear this page">Clear</button>
+        </div>
+        <div class="group">
+          <button class="iconbtn" id="saveBtn" title="Save this page as PNG">PNG</button>
+          <button class="iconbtn" id="pdfBtn" title="Save the whole notebook as PDF">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+            PDF
+          </button>
+        </div>
+      </div>
+
+      <div class="pagewrap">
+        <canvas id="paper"></canvas>
+        <canvas id="ink"></canvas>
+      </div>
+
+      <div class="pagenav">
+        <button id="prevBtn">‹</button>
+        <span id="pageLabel">Page 1 of 1</span>
+        <button id="nextBtn">›</button>
+        <button id="addBtn" style="margin-left:8px; color:#9fd3a8;">+ Page</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---------- spiral rings ----------
+const spine = document.getElementById('spine');
+for(let i=0;i<14;i++){ const r=document.createElement('div'); r.className='ring'; spine.appendChild(r); }
+
+// ---------- canvas setup ----------
+const W = 720, H = 934;
+const DPR = window.devicePixelRatio || 1;
+const paper = document.getElementById('paper');
+const ink = document.getElementById('ink');
+
+function setupCanvas(canvas){
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(DPR, DPR);
+  return ctx;
+}
+const paperCtx = setupCanvas(paper);
+const inkCtx = setupCanvas(ink);
+
+function drawPaper(){
+  paperCtx.clearRect(0,0,W,H);
+  paperCtx.fillStyle = '#FBF6E9';
+  paperCtx.fillRect(0,0,W,H);
+  paperCtx.strokeStyle = '#D8CDA8';
+  paperCtx.lineWidth = 1;
+  for(let y=70; y<H; y+=32){
+    paperCtx.beginPath();
+    paperCtx.moveTo(0, y+0.5);
+    paperCtx.lineTo(W, y+0.5);
+    paperCtx.stroke();
+  }
+  paperCtx.strokeStyle = '#C1453D';
+  paperCtx.globalAlpha = 0.55;
+  paperCtx.lineWidth = 1.5;
+  paperCtx.beginPath();
+  paperCtx.moveTo(56,0);
+  paperCtx.lineTo(56,H);
+  paperCtx.stroke();
+  paperCtx.globalAlpha = 1;
+}
+drawPaper();
+
+// ---------- state ----------
+let tool = 'pen';            // pen | line | rect | ellipse | eraser
+let currentColor = '#1B2A4A';
+let baseWidth = 1.6;
+let pages = [null];          // dataURLs of ink layer per page
+let undoStacks = [[]];       // per-page undo history
+let pageIndex = 0;
+
+function pos(e, rect){
+  return {
+    x: (e.clientX - rect.left) * (W / rect.width),
+    y: (e.clientY - rect.top) * (H / rect.height)
+  };
+}
+function snapshotInk(){
+  const c = document.createElement('canvas');
+  c.width = ink.width; c.height = ink.height;
+  c.getContext('2d').drawImage(ink, 0, 0);
+  return c;
+}
+
+// ---------- drawing ----------
+let drawing = false, lastX, lastY, lastT, lastW;
+let shapeStart = null, shapeBase = null;
+
+ink.addEventListener('pointerdown', e=>{
+  ink.setPointerCapture(e.pointerId);
+  saveUndoSnapshot();
+  drawing = true;
+  const rect = ink.getBoundingClientRect();
+  const p = pos(e, rect);
+
+  if(tool==='pen' || tool==='eraser'){
+    lastX=p.x; lastY=p.y; lastT=performance.now(); lastW=baseWidth;
+  } else {
+    shapeStart = { x:p.x, y:p.y };
+    shapeBase = snapshotInk();
+  }
+});
+
+ink.addEventListener('pointermove', e=>{
+  if(!drawing) return;
+  const rect = ink.getBoundingClientRect();
+  const p = pos(e, rect);
+
+  if(tool==='pen' || tool==='eraser'){
+    const now = performance.now();
+    const dt = Math.max(now-lastT, 1);
+    const dist = Math.hypot(p.x-lastX, p.y-lastY);
+    const speed = dist/dt;
+
+    let target = baseWidth * Math.max(0.45, Math.min(1.5, 1.5 - speed*0.9));
+    const w = lastW + (target-lastW)*0.4;
+
+    inkCtx.globalCompositeOperation = tool==='eraser' ? 'destination-out' : 'source-over';
+    inkCtx.strokeStyle = currentColor;
+    inkCtx.lineWidth = tool==='eraser' ? 16 : w;
+    inkCtx.lineCap = 'round';
+    inkCtx.lineJoin = 'round';
+    inkCtx.beginPath();
+    inkCtx.moveTo(lastX,lastY);
+    inkCtx.lineTo(p.x,p.y);
+    inkCtx.stroke();
+
+    lastX=p.x; lastY=p.y; lastT=now; lastW=w;
+  } else {
+    inkCtx.globalCompositeOperation = 'source-over';
+    inkCtx.clearRect(0,0,W,H);
+    inkCtx.drawImage(shapeBase, 0, 0, W, H);
+    inkCtx.strokeStyle = currentColor;
+    inkCtx.lineWidth = baseWidth;
+    inkCtx.lineCap = 'round';
+    inkCtx.lineJoin = 'round';
+
+    if(tool==='line'){
+      inkCtx.beginPath();
+      inkCtx.moveTo(shapeStart.x, shapeStart.y);
+      inkCtx.lineTo(p.x, p.y);
+      inkCtx.stroke();
+    } else if(tool==='rect'){
+      const x = Math.min(shapeStart.x, p.x), y = Math.min(shapeStart.y, p.y);
+      const w = Math.abs(p.x-shapeStart.x), h = Math.abs(p.y-shapeStart.y);
+      inkCtx.strokeRect(x, y, w, h);
+    } else if(tool==='ellipse'){
+      const cx = (shapeStart.x+p.x)/2, cy = (shapeStart.y+p.y)/2;
+      const rx = Math.abs(p.x-shapeStart.x)/2, ry = Math.abs(p.y-shapeStart.y)/2;
+      inkCtx.beginPath();
+      inkCtx.ellipse(cx, cy, Math.max(rx,0.1), Math.max(ry,0.1), 0, 0, Math.PI*2);
+      inkCtx.stroke();
+    }
+  }
+});
+
+function endStroke(){ drawing=false; shapeStart=null; shapeBase=null; }
+ink.addEventListener('pointerup', endStroke);
+ink.addEventListener('pointercancel', endStroke);
+
+// ---------- tool selection ----------
+document.querySelectorAll('[data-tool]').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('[data-tool]').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    tool = btn.dataset.tool;
+  });
+});
+
+// ---------- undo ----------
+function saveUndoSnapshot(){
+  const stack = undoStacks[pageIndex];
+  stack.push(ink.toDataURL());
+  if(stack.length>25) stack.shift();
+}
+function undo(){
+  const stack = undoStacks[pageIndex];
+  if(stack.length===0){ inkCtx.clearRect(0,0,W,H); return; }
+  const prev = stack.pop();
+  const img = new Image();
+  img.onload = ()=>{ inkCtx.clearRect(0,0,W,H); inkCtx.drawImage(img,0,0,W,H); };
+  img.src = prev;
+}
+document.getElementById('undoBtn').addEventListener('click', undo);
+window.addEventListener('keydown', e=>{
+  if((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='z'){ e.preventDefault(); undo(); }
+});
+
+// ---------- clear (tap-twice confirm) ----------
+const clearBtn = document.getElementById('clearBtn');
+let clearArmed = false, clearTimer;
+clearBtn.addEventListener('click', ()=>{
+  if(!clearArmed){
+    clearArmed = true;
+    clearBtn.textContent = 'Tap again';
+    clearBtn.style.background = '#7a3530';
+    clearTimer = setTimeout(()=>{ clearArmed=false; clearBtn.textContent='Clear'; clearBtn.style.background=''; }, 2500);
+  } else {
+    saveUndoSnapshot();
+    inkCtx.clearRect(0,0,W,H);
+    clearArmed = false;
+    clearTimer && clearTimeout(clearTimer);
+    clearBtn.textContent = 'Clear';
+    clearBtn.style.background = '';
+  }
+});
+
+// ---------- color / size ----------
+document.querySelectorAll('.swatch').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.swatch').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    currentColor = btn.dataset.color;
+    if(tool==='eraser'){
+      tool='pen';
+      document.querySelectorAll('[data-tool]').forEach(b=>b.classList.remove('active'));
+      document.querySelector('[data-tool="pen"]').classList.add('active');
+    }
+  });
+});
+document.querySelectorAll('.sizebtn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.sizebtn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    baseWidth = parseFloat(btn.dataset.w);
+  });
+});
+
+// ---------- pages ----------
+const pageLabel = document.getElementById('pageLabel');
+function updateLabel(){ pageLabel.textContent = `Page ${pageIndex+1} of ${pages.length}`; }
+
+function loadPage(i){
+  inkCtx.clearRect(0,0,W,H);
+  const data = pages[i];
+  if(data){
+    const img = new Image();
+    img.onload = ()=> inkCtx.drawImage(img,0,0,W,H);
+    img.src = data;
+  }
+  updateLabel();
+  document.getElementById('prevBtn').disabled = i===0;
+  document.getElementById('nextBtn').disabled = i===pages.length-1;
+}
+function savePage(i){ pages[i] = ink.toDataURL(); }
+
+document.getElementById('prevBtn').addEventListener('click', ()=>{
+  if(pageIndex===0) return;
+  savePage(pageIndex);
+  pageIndex--;
+  loadPage(pageIndex);
+});
+document.getElementById('nextBtn').addEventListener('click', ()=>{
+  if(pageIndex===pages.length-1) return;
+  savePage(pageIndex);
+  pageIndex++;
+  loadPage(pageIndex);
+});
+document.getElementById('addBtn').addEventListener('click', ()=>{
+  savePage(pageIndex);
+  pages.push(null);
+  undoStacks.push([]);
+  pageIndex = pages.length-1;
+  loadPage(pageIndex);
+});
+loadPage(0);
+
+// ---------- export single page PNG ----------
+document.getElementById('saveBtn').addEventListener('click', ()=>{
+  savePage(pageIndex);
+  const out = document.createElement('canvas');
+  out.width = W; out.height = H;
+  const octx = out.getContext('2d');
+  octx.drawImage(paper, 0,0, paper.width, paper.height, 0,0, W,H);
+  octx.drawImage(ink, 0,0, ink.width, ink.height, 0,0, W,H);
+  out.toBlob(blob=>{
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `inkpad-page-${pageIndex+1}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url), 2000);
+  });
+});
+
+// ---------- export whole notebook as PDF ----------
+function loadImg(src){
+  return new Promise(resolve=>{
+    const img = new Image();
+    img.onload = ()=>resolve(img);
+    img.src = src;
+  });
+}
+document.getElementById('pdfBtn').addEventListener('click', async ()=>{
+  savePage(pageIndex);
+  const pdfBtn = document.getElementById('pdfBtn');
+  const original = pdfBtn.innerHTML;
+  pdfBtn.textContent = 'Building…';
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit:'px', format:[W,H] });
+
+  for(let i=0;i<pages.length;i++){
+    const composite = document.createElement('canvas');
+    composite.width = W; composite.height = H;
+    const cctx = composite.getContext('2d');
+    cctx.drawImage(paper, 0,0, paper.width, paper.height, 0,0, W,H);
+    if(pages[i]){
+      const img = await loadImg(pages[i]);
+      cctx.drawImage(img, 0,0, W,H);
+    }
+    const dataURL = composite.toDataURL('image/jpeg', 0.92);
+    if(i>0) doc.addPage([W,H], 'p');
+    doc.addImage(dataURL, 'JPEG', 0, 0, W, H);
+  }
+  doc.save('inkpad-notebook.pdf');
+  pdfBtn.innerHTML = original;
+});
+</script>
+</body>
+</html>
